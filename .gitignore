@@ -1,0 +1,5 @@
+__pycache__/
+*.py[cod]
+*$py.class
+tempCodeRunnerFile.python
+.env
