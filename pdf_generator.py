@@ -27,9 +27,16 @@ from reportlab.pdfbase import pdfmetrics
 # DATABASE CONFIGURATION
 # -----------------------------------
 
+import json
+from database import get_db_path
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATABASE_PATH = os.path.join(BASE_DIR, "questions.db")
-PDF_FOLDER = os.path.join(BASE_DIR, "generated_pdfs")
+DATABASE_PATH = get_db_path()
+PDF_FOLDER = (
+    "/tmp/generated_pdfs"
+    if (os.getenv("VERCEL") or not os.access(BASE_DIR, os.W_OK))
+    else os.path.join(BASE_DIR, "generated_pdfs")
+)
 
 os.makedirs(PDF_FOLDER, exist_ok=True)
 
@@ -330,15 +337,34 @@ def generate_pdf(
                 question.get("question", "")
             )
 
-            options = [
-                question.get("option_a"),
-                question.get("option_b"),
-                question.get("option_c"),
-                question.get("option_d")
-            ]
+            raw_options = question.get("options")
+            if isinstance(raw_options, str) and raw_options.strip():
+                try:
+                    raw_options = json.loads(raw_options)
+                except json.JSONDecodeError:
+                    raw_options = None
 
-            correct_answer = question.get(
-                "correct_answer", ""
+            if isinstance(raw_options, dict):
+                options = [
+                    raw_options.get("A"),
+                    raw_options.get("B"),
+                    raw_options.get("C"),
+                    raw_options.get("D"),
+                ]
+            elif isinstance(raw_options, list):
+                options = raw_options
+            else:
+                options = [
+                    question.get("option_a"),
+                    question.get("option_b"),
+                    question.get("option_c"),
+                    question.get("option_d"),
+                ]
+
+            correct_answer = (
+                question.get("answer")
+                or question.get("correct_answer")
+                or ""
             )
 
             content = [

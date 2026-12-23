@@ -6,13 +6,16 @@ from dotenv import load_dotenv
 # Load API key from .env
 load_dotenv()
 
-API_KEY = os.getenv("GEMINI_API_KEY")
 
-if not API_KEY:
-    raise ValueError("GEMINI_API_KEY not found in .env file")
+def get_gemini_client():
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        return None
+    return genai.Client(api_key=api_key)
 
-# Connect to Gemini
-client = genai.Client(api_key=API_KEY)
+
+def is_ai_configured():
+    return bool(os.getenv("GEMINI_API_KEY"))
 
 
 def generate_questions(subject, topic, difficulty, count=5):
@@ -51,8 +54,13 @@ def generate_questions(subject, topic, difficulty, count=5):
     """
 
     try:
+        client = get_gemini_client()
+        if client is None:
+            return []
+
+        model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
         response = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
+            model=model_name,
             contents=prompt,
             config={
                 "response_mime_type": "application/json"
@@ -66,6 +74,26 @@ def generate_questions(subject, topic, difficulty, count=5):
     except Exception as e:
         print("AI Generation Error:", e)
         return []
+
+
+def generate_json(prompt):
+    try:
+        client = get_gemini_client()
+        if client is None:
+            return None
+
+        model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
+        response = client.models.generate_content(
+            model=model_name,
+            contents=prompt,
+            config={
+                "response_mime_type": "application/json"
+            }
+        )
+        return json.loads(response.text)
+    except Exception as e:
+        print("AI JSON Generation Error:", e)
+        return None
 
 
 # Test the generator
