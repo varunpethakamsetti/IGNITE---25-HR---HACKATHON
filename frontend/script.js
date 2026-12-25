@@ -176,7 +176,23 @@ paperForm.addEventListener("submit", async function (event) {
             throw new Error("No questions received from server.");
         }
 
-        // Display generated questions
+        const paperPayload = {
+            subject,
+            className,
+            topics,
+            difficulty,
+            questionType,
+            totalMarks,
+            questions: data.questions
+        };
+        const serialized = JSON.stringify(paperPayload);
+        sessionStorage.setItem("generatedPaper", serialized);
+        localStorage.setItem("generatedPaper", serialized);
+
+        window.location.href = "paper.html";
+        return;
+
+        // Display generated questions (fallback if redirect is blocked)
         data.questions.forEach((question, index) => {
 
             const questionCard = document.createElement("div");

@@ -25,7 +25,7 @@ from database import (
     save_ai_questions,
     save_paper,
 )
-from pdf_generator import generate_pdf
+from pdf_generator import generate_exam_paper_pdf_bytes, generate_pdf
 
 FRONTEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend")
 
@@ -187,9 +187,17 @@ def favicon():
     return "", 204
 
 
+@app.route("/paper", methods=["GET"])
+def paper_page():
+    paper_path = os.path.join(FRONTEND_DIR, "paper.html")
+    if os.path.isfile(paper_path):
+        return send_from_directory(FRONTEND_DIR, "paper.html")
+    return jsonify({"error": "Not found"}), 404
+
+
 @app.route("/<path:filename>", methods=["GET"])
 def frontend_assets(filename):
-    if filename in ("index.html", "style.css", "script.js"):
+    if filename in ("index.html", "style.css", "script.js", "paper.html", "paper.css", "paper.js"):
         file_path = os.path.join(FRONTEND_DIR, filename)
         if os.path.isfile(file_path):
             return send_from_directory(FRONTEND_DIR, filename)
@@ -998,6 +1006,27 @@ def generate_question_paper_pdf():
             "success": False,
             "error": str(e)
         }), 500
+
+
+@app.route("/api/papers/download-pdf", methods=["POST"])
+def api_download_custom_paper_pdf():
+    try:
+        data = request.get_json(silent=True) or {}
+        questions = data.get("questions") or []
+        if not questions:
+            return jsonify({"success": False, "error": "No questions provided"}), 400
+
+        pdf_buffer = generate_exam_paper_pdf_bytes(data)
+        safe_subject = re.sub(r"[^a-zA-Z0-9_-]+", "_", (data.get("subject") or "question_paper").strip()).strip("_") or "question_paper"
+        return send_file(
+            pdf_buffer,
+            mimetype="application/pdf",
+            as_attachment=True,
+            download_name=f"{safe_subject}_question_paper.pdf",
+        )
+    except Exception as e:
+        app.logger.exception("PDF generation failed")
+        return jsonify({"success": False, "error": str(e)}), 500
 
 
 # Run Flask server

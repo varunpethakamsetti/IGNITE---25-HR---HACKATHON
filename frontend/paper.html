@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Question Paper Preview | PaperGen AI</title>
+    <link rel="stylesheet" href="paper.css">
+</head>
+<body>
+    <header class="toolbar no-print">
+        <div class="toolbar-left">
+            <a href="/" class="back-btn">← Back to Generator</a>
+            <span class="brand">PaperGen <span>AI</span></span>
+        </div>
+
+        <div class="toolbar-controls">
+            <input type="text" id="institutionInput" class="toolbar-input"
+                placeholder="Institution / College Name" value="INSTITUTIONAL EXAMINATION">
+            <input type="text" id="durationInput" class="toolbar-input short"
+                placeholder="Duration" value="2 Hours">
+
+            <label class="toggle-label">
+                <input type="checkbox" id="toggleAnswers">
+                Include Answer Key
+            </label>
+
+            <button type="button" id="downloadPdfBtn" class="download-btn">
+                Download PDF
+            </button>
+            <button type="button" id="printBtn" class="print-btn">
+                Print
+            </button>
+        </div>
+    </header>
+
+    <main class="page-wrapper">
+        <div id="emptyState" class="empty-state" hidden>
+            <h2>No Question Paper Found</h2>
+            <p>Please generate a question paper from the generator page first.</p>
+            <a href="/" class="download-btn">Go to Generator</a>
+        </div>
+
+        <article id="paperSheet" class="paper-sheet" hidden>
+            <div class="paper-header">
+                <h1 id="paperInstitution">INSTITUTIONAL EXAMINATION</h1>
+                <h2 id="paperTitle">QUESTION PAPER</h2>
+            </div>
+
+            <table class="meta-table">
+                <tbody>
+                    <tr>
+                        <td><strong>Subject:</strong> <span id="metaSubject"></span></td>
+                        <td><strong>Max. Marks:</strong> <span id="metaMarks"></span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Class / Year:</strong> <span id="metaClass"></span></td>
+                        <td><strong>Duration:</strong> <span id="metaDuration">2 Hours</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Difficulty:</strong> <span id="metaDifficulty"></span></td>
+                        <td><strong>Date:</strong> <span id="metaDate"></span></td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div class="instructions-box">
+                <strong>General Instructions:</strong>
+                <ol>
+                    <li>All questions are compulsory unless stated otherwise.</li>
+                    <li>Figures to the right indicate full marks for each question.</li>
+                    <li>Write neat, legible, and to-the-point answers.</li>
+                </ol>
+            </div>
+
+            <hr class="section-divider">
+
+            <section id="questionsContainer" class="questions-list"></section>
+
+            <section id="answerKeySection" class="answer-key-section" hidden>
+                <hr class="section-divider">
+                <h2>ANSWER KEY &amp; MARKING SCHEME</h2>
+                <div id="answerKeyList" class="answer-key-list"></div>
+            </section>
+
+            <footer class="paper-footer">
+                <span>*** END OF QUESTION PAPER ***</span>
+            </footer>
+        </article>
+    </main>
+
+    <script src="paper.js"></script>
+</body>
+</html>
