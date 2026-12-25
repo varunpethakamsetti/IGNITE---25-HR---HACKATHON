@@ -963,6 +963,22 @@ def generate_ai_questions():
                 hybrid["explanation"] = f"Covers {t_name} ({q_diff}, {q_type}) in {subject}."
                 questions.append(hybrid)
 
+        if questions:
+            raw_total = data.get("totalMarks")
+            try:
+                requested_total = int(raw_total) if raw_total is not None else (len(questions) * marks)
+            except (TypeError, ValueError):
+                requested_total = len(questions) * marks
+
+            if requested_total >= len(questions):
+                base_m = requested_total // len(questions)
+                rem_m = requested_total % len(questions)
+                for idx, q in enumerate(questions):
+                    q["marks"] = base_m + (1 if idx < rem_m else 0)
+            else:
+                for q in questions:
+                    q["marks"] = max(1, marks)
+
         return jsonify({
             "success": True,
             "message": "Questions generated successfully!" if from_ai else "Questions generated using Question Bank & Hybrid Engine.",

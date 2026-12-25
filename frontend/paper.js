@@ -53,7 +53,8 @@ if (!paperData || !Array.isArray(paperData.questions) || paperData.questions.len
         (sum, q) => sum + (Number(q.marks) || 1),
         0
     );
-    const totalMarks = paperData.totalMarks || computedMarks;
+    const totalMarks = computedMarks;
+    paperData.totalMarks = computedMarks;
 
     paperTitle.textContent = `${subject.toUpperCase()} — QUESTION PAPER`;
     metaSubject.textContent = subject;

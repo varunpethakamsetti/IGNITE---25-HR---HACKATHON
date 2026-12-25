@@ -415,7 +415,7 @@ if (createPaperBtn) {
             topics: currentMeta?.topics || document.getElementById("topics").value.trim() || "",
             difficulty: currentMeta?.difficulty || document.getElementById("difficulty").value || "Medium",
             questionType: currentMeta?.questionType || "Mixed",
-            totalMarks: currentMeta?.totalMarks || computedTotal,
+            totalMarks: computedTotal,
             questions: currentQuestions
         };
         const serialized = JSON.stringify(paperPayload);
