@@ -34,7 +34,22 @@
 
         <section class="generator" id="generator">
             <h2>Question Paper Generator</h2>
-            <p>Enter your requirements to generate a question paper.</p>
+            <p>Upload your syllabus or enter your requirements to generate a question paper.</p>
+
+            <div class="syllabus-box">
+                <label for="syllabusFile">Upload Syllabus (PDF, TXT, MD, CSV)</label>
+                <div class="syllabus-actions">
+                    <input type="file" id="syllabusFile" accept=".pdf,.txt,.md,.csv">
+                    <button type="button" id="uploadSyllabusBtn" class="secondary-btn">
+                        Extract Syllabus
+                    </button>
+                    <button type="button" id="clearSyllabusBtn" class="clear-btn" hidden>
+                        Clear
+                    </button>
+                </div>
+                <p id="syllabusStatus" class="syllabus-status" hidden></p>
+                <div id="syllabusPreview" class="syllabus-preview" hidden></div>
+            </div>
 
             <form id="paperForm">
 

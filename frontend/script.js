@@ -12,6 +12,98 @@ const loading = document.getElementById("loading");
 const result = document.getElementById("result");
 const questionsDiv = document.getElementById("questions");
 
+const syllabusFileInput = document.getElementById("syllabusFile");
+const uploadSyllabusBtn = document.getElementById("uploadSyllabusBtn");
+const clearSyllabusBtn = document.getElementById("clearSyllabusBtn");
+const syllabusStatus = document.getElementById("syllabusStatus");
+const syllabusPreview = document.getElementById("syllabusPreview");
+
+let uploadedSyllabusText = "";
+let uploadedSyllabusUnits = [];
+
+async function extractSyllabusFile() {
+    const file = syllabusFileInput?.files?.[0];
+    if (!file) {
+        alert("Please choose a syllabus file (PDF, TXT, MD, or CSV) first.");
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("mode", "syllabus");
+
+    try {
+        uploadSyllabusBtn.disabled = true;
+        uploadSyllabusBtn.textContent = "Extracting...";
+        syllabusStatus.hidden = false;
+        syllabusStatus.textContent = `Reading ${file.name}...`;
+
+        const response = await fetch(`${API_URL}/api/upload`, {
+            method: "POST",
+            body: formData
+        });
+        const data = await response.json();
+
+        if (!response.ok || data.error) {
+            throw new Error(data.error || "Failed to extract syllabus");
+        }
+
+        uploadedSyllabusText = data.rawText || "";
+        uploadedSyllabusUnits = Array.isArray(data.units) ? data.units : [];
+
+        const subjectInput = document.getElementById("subject");
+        const topicsInput = document.getElementById("topics");
+
+        if (data.subject) {
+            subjectInput.value = data.subject;
+        }
+        if (uploadedSyllabusUnits.length > 0) {
+            topicsInput.value = uploadedSyllabusUnits.join(", ");
+        }
+
+        syllabusStatus.textContent = `Loaded "${data.fileName}" — Subject: ${data.subject || "General"} (${uploadedSyllabusUnits.length} unit(s)/topic(s) extracted).`;
+        syllabusPreview.replaceChildren();
+        uploadedSyllabusUnits.forEach((unit) => {
+            const chip = document.createElement("span");
+            chip.className = "unit-chip";
+            chip.textContent = unit;
+            syllabusPreview.appendChild(chip);
+        });
+        syllabusPreview.hidden = uploadedSyllabusUnits.length === 0;
+        clearSyllabusBtn.hidden = false;
+    } catch (error) {
+        console.error("Syllabus Upload Error:", error);
+        syllabusStatus.hidden = false;
+        syllabusStatus.textContent = `Error: ${error.message}`;
+    } finally {
+        uploadSyllabusBtn.disabled = false;
+        uploadSyllabusBtn.textContent = "Extract Syllabus";
+    }
+}
+
+if (uploadSyllabusBtn) {
+    uploadSyllabusBtn.addEventListener("click", extractSyllabusFile);
+}
+if (syllabusFileInput) {
+    syllabusFileInput.addEventListener("change", () => {
+        if (syllabusFileInput.files?.length) {
+            extractSyllabusFile();
+        }
+    });
+}
+if (clearSyllabusBtn) {
+    clearSyllabusBtn.addEventListener("click", () => {
+        syllabusFileInput.value = "";
+        uploadedSyllabusText = "";
+        uploadedSyllabusUnits = [];
+        syllabusStatus.hidden = true;
+        syllabusStatus.textContent = "";
+        syllabusPreview.replaceChildren();
+        syllabusPreview.hidden = true;
+        clearSyllabusBtn.hidden = true;
+    });
+}
+
 // Generate Question Paper
 paperForm.addEventListener("submit", async function (event) {
 
@@ -45,7 +137,9 @@ paperForm.addEventListener("submit", async function (event) {
         questionType: questionType,
         totalMarks: totalMarks,
         count: count,
-        marks: Math.max(1, Math.round(totalMarks / count))
+        marks: Math.max(1, Math.round(totalMarks / count)),
+        syllabusText: uploadedSyllabusText,
+        syllabusUnits: uploadedSyllabusUnits
     };
 
     try {

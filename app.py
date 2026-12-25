@@ -604,6 +604,20 @@ def api_finalize_paper(paper_id):
     return jsonify({"paper": paper, "questions": get_all_questions()})
 
 
+def _extract_uploaded_text(filename, raw_bytes):
+    if filename.lower().endswith(".pdf"):
+        try:
+            from pypdf import PdfReader
+            reader = PdfReader(io.BytesIO(raw_bytes))
+            pages = [page.extract_text() or "" for page in reader.pages]
+            extracted = "\n".join(pages).strip()
+            if extracted:
+                return extracted
+        except Exception:
+            pass
+    return raw_bytes.decode("utf-8", errors="ignore")
+
+
 # File Upload (Syllabus or Question Bank)
 @app.route("/api/upload", methods=["POST"])
 def api_upload():
@@ -613,7 +627,7 @@ def api_upload():
     mode = (request.form.get("mode") or "syllabus").strip().lower()
     filename = file.filename or "uploaded.txt"
     raw_bytes = file.read()
-    text = raw_bytes.decode("utf-8", errors="ignore")
+    text = _extract_uploaded_text(filename, raw_bytes)
 
     if mode == "questions":
         subject = (request.form.get("subject") or "General").strip()
@@ -672,13 +686,18 @@ def api_upload():
 
     # Syllabus mode
     lines = [ln.strip(" -*\t") for ln in text.splitlines() if ln.strip()]
-    subject = lines[0][:80] if lines else "General"
-    units = lines[1:9] if len(lines) > 1 else (lines[:1] or ["Unit 1"])
+    if not lines:
+        return jsonify({"error": "Could not extract readable text from the uploaded syllabus file."}), 400
+
+    first_line = re.sub(r"^(subject|course|title)\s*[:\-]\s*", "", lines[0], flags=re.I).strip()
+    subject = first_line[:80] if first_line else "General"
+    units = lines[1:12] if len(lines) > 1 else lines[:1]
     analysis = _analyze_syllabus_data(subject, text, units)
     return jsonify({
         "fileName": filename,
         "subject": subject,
         "units": units,
+        "rawText": text[:4000],
         "analysis": analysis,
     })
 
@@ -700,6 +719,11 @@ def generate_ai_questions():
         topic = (data.get("topic") or "").strip()
         difficulty = (data.get("difficulty") or "Medium").strip()
         question_type = (data.get("questionType") or "Mixed").strip()
+        syllabus_text = (data.get("syllabusText") or "").strip()
+        syllabus_units = [u.strip() for u in (data.get("syllabusUnits") or []) if isinstance(u, str) and u.strip()]
+
+        if not topic and syllabus_units:
+            topic = ", ".join(syllabus_units[:6])
 
         try:
             count = int(data.get("count", 5))
@@ -735,7 +759,8 @@ def generate_ai_questions():
                 subject=subject,
                 topic=topic,
                 difficulty=difficulty,
-                count=count
+                count=count,
+                syllabus_text=syllabus_text or None,
             )
             if isinstance(ai_questions, list) and ai_questions:
                 valid = []

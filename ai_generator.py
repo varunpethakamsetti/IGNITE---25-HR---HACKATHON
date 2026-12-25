@@ -18,7 +18,10 @@ def is_ai_configured():
     return bool(os.getenv("GEMINI_API_KEY"))
 
 
-def generate_questions(subject, topic, difficulty, count=5):
+def generate_questions(subject, topic, difficulty, count=5, syllabus_text=None):
+    syllabus_block = ""
+    if syllabus_text:
+        syllabus_block = f"\n    Syllabus Context:\n    {syllabus_text[:3000]}\n"
 
     prompt = f"""
     Generate {count} multiple choice questions.
@@ -26,13 +29,14 @@ def generate_questions(subject, topic, difficulty, count=5):
     Subject: {subject}
     Topic: {topic}
     Difficulty: {difficulty}
-
+    {syllabus_block}
     Requirements:
     1. Generate exactly {count} questions.
     2. Each question must have four options.
     3. Provide the correct answer.
     4. Provide a short explanation.
     5. Avoid duplicate questions.
+    6. Base the questions strictly on the provided syllabus/topics.
 
     Return only valid JSON in this format:
 
