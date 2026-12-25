@@ -9,7 +9,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from flask import Flask, jsonify, request, send_file
+from flask import Flask, jsonify, request, send_file, send_from_directory
 from flask_cors import CORS
 
 from ai_generator import generate_json, generate_questions, is_ai_configured
@@ -26,6 +26,8 @@ from database import (
     save_paper,
 )
 from pdf_generator import generate_pdf
+
+FRONTEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend")
 
 app = Flask(__name__)
 CORS(app)
@@ -168,13 +170,30 @@ Return JSON: {{"analysis": [{{"unit": "...", "co": "CO1", "suggestedBloom": "Und
     return analysis
 
 
-# Home API
+# Home / Frontend
 @app.route("/", methods=["GET"])
 def home():
+    index_path = os.path.join(FRONTEND_DIR, "index.html")
+    if os.path.isfile(index_path):
+        return send_from_directory(FRONTEND_DIR, "index.html")
     return jsonify({
         "success": True,
         "message": "IGNITE AI Question Generator API is running!"
     })
+
+
+@app.route("/favicon.ico", methods=["GET"])
+def favicon():
+    return "", 204
+
+
+@app.route("/<path:filename>", methods=["GET"])
+def frontend_assets(filename):
+    if filename in ("index.html", "style.css", "script.js"):
+        file_path = os.path.join(FRONTEND_DIR, filename)
+        if os.path.isfile(file_path):
+            return send_from_directory(FRONTEND_DIR, filename)
+    return jsonify({"error": "Not found"}), 404
 
 
 # Health check for frontend
@@ -676,10 +695,11 @@ def generate_ai_questions():
                 "error": "JSON data required"
             }), 400
 
-        subject = data.get("subject")
-        unit = data.get("unit", "AI Generated")
-        topic = data.get("topic")
-        difficulty = data.get("difficulty", "Medium")
+        subject = (data.get("subject") or "").strip()
+        unit = (data.get("unit") or "AI Generated").strip()
+        topic = (data.get("topic") or "").strip()
+        difficulty = (data.get("difficulty") or "Medium").strip()
+        question_type = (data.get("questionType") or "Mixed").strip()
 
         try:
             count = int(data.get("count", 5))
@@ -708,54 +728,98 @@ def generate_ai_questions():
                 "error": "Marks must be at least 1"
             }), 400
 
-        questions = generate_questions(
-            subject=subject,
-            topic=topic,
-            difficulty=difficulty,
-            count=count
-        )
+        questions = []
+        from_ai = False
+        if is_ai_configured():
+            ai_questions = generate_questions(
+                subject=subject,
+                topic=topic,
+                difficulty=difficulty,
+                count=count
+            )
+            if isinstance(ai_questions, list) and ai_questions:
+                valid = []
+                for q in ai_questions:
+                    if isinstance(q, dict) and (q.get("question") or q.get("text")):
+                        q_text = q.get("question") or q.get("text")
+                        opts = q.get("options")
+                        valid.append({
+                            "question": q_text,
+                            "text": q_text,
+                            "options": opts,
+                            "answer": q.get("answer") or "Refer to marking scheme.",
+                            "explanation": q.get("explanation") or "",
+                            "difficulty": q.get("difficulty") or difficulty,
+                            "questionType": q.get("questionType") or ("MCQ" if opts else "Short Answer"),
+                            "marks": q.get("marks") or marks,
+                        })
+                if valid:
+                    questions = valid
+                    from_ai = True
 
-        if not questions:
-            return jsonify({
-                "success": False,
-                "error": "AI question generation failed"
-            }), 500
+        if from_ai:
+            save_ai_questions(
+                subject=subject,
+                unit=unit,
+                topic=topic,
+                difficulty=difficulty,
+                questions=questions,
+                marks=marks
+            )
+        else:
+            # Fallback to Question Bank + Hybrid Engine so frontend always displays questions
+            topic_terms = [t.strip().lower() for t in topic.split(",") if t.strip()]
+            bank = get_all_questions()
+            matched = []
+            for q in bank:
+                q_subj = (q.get("subject") or "").lower()
+                q_topic = (q.get("topic") or "").lower()
+                q_text = (q.get("question") or q.get("text") or "").lower()
+                q_diff = (q.get("difficulty") or "").lower()
+                q_type = q.get("questionType") or ("MCQ" if q.get("options") else "Short Answer")
 
-        if not isinstance(questions, list):
-            return jsonify({
-                "success": False,
-                "error": "Invalid AI response format"
-            }), 500
+                subj_ok = subject.lower() in q_subj or q_subj in subject.lower()
+                topic_ok = any(term in q_topic or term in q_text for term in topic_terms) if topic_terms else True
+                diff_ok = difficulty.lower() == "mixed" or q_diff == difficulty.lower()
+                type_ok = question_type.lower() == "mixed" or q_type.lower() == question_type.lower()
 
-        required_fields = {
-            "question", "options", "answer", "explanation"
-        }
+                if (subj_ok or topic_ok) and diff_ok and type_ok:
+                    matched.append({
+                        "question": q.get("question") or q.get("text"),
+                        "text": q.get("text") or q.get("question"),
+                        "options": q.get("options"),
+                        "answer": q.get("answer") or "Refer to marking scheme.",
+                        "explanation": q.get("explanation") or "",
+                        "difficulty": q.get("difficulty") or difficulty,
+                        "questionType": q_type,
+                        "marks": q.get("marks") or marks,
+                    })
 
-        for question in questions:
-            if not isinstance(question, dict):
-                return jsonify({
-                    "success": False,
-                    "error": "Invalid question format"
-                }), 500
-
-            if not required_fields.issubset(question.keys()):
-                return jsonify({
-                    "success": False,
-                    "error": "Generated question is missing required fields"
-                }), 500
-
-        save_ai_questions(
-            subject=subject,
-            unit=unit,
-            topic=topic,
-            difficulty=difficulty,
-            questions=questions,
-            marks=marks
-        )
+            questions = matched[:count]
+            mixed_types = ["MCQ", "Short Answer", "Long Answer"]
+            diff_cycle = ["Easy", "Medium", "Hard"]
+            while len(questions) < count:
+                idx = len(questions)
+                t_name = topic.split(",")[idx % len(topic.split(","))].strip() or unit
+                q_type = mixed_types[idx % len(mixed_types)] if question_type.lower() == "mixed" else question_type
+                q_diff = diff_cycle[idx % len(diff_cycle)] if difficulty.lower() == "mixed" else difficulty
+                q_marks = 1 if q_type == "MCQ" else (10 if q_type == "Long Answer" else marks)
+                hybrid = _build_hybrid_question(
+                    subject=subject,
+                    unit=t_name,
+                    difficulty=q_diff,
+                    marks=q_marks,
+                    q_type=q_type,
+                    index=idx + 1,
+                    set_label="A",
+                )
+                hybrid["explanation"] = f"Covers {t_name} ({q_diff}, {q_type}) in {subject}."
+                questions.append(hybrid)
 
         return jsonify({
             "success": True,
-            "message": "Questions generated and saved successfully!",
+            "message": "Questions generated successfully!" if from_ai else "Questions generated using Question Bank & Hybrid Engine.",
+            "source": "gemini-ai" if from_ai else "hybrid-engine",
             "total_questions": len(questions),
             "questions": questions
         }), 200

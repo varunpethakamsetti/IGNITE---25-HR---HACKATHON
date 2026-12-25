@@ -108,6 +108,11 @@ def _row_to_question_dict(row):
     text = d.get("question") or ""
     difficulty = d.get("difficulty") or "Medium"
     q_id = d.get("external_id") or str(d["id"])
+    q_type = d.get("questionType")
+    if options and (not q_type or q_type == "Short Answer"):
+        q_type = "MCQ"
+    elif not q_type:
+        q_type = "Short Answer"
     return {
         "id": q_id,
         "dbId": d["id"],
@@ -121,7 +126,7 @@ def _row_to_question_dict(row):
         "answer": d.get("answer", ""),
         "options": options,
         "explanation": d.get("explanation") or "",
-        "questionType": d.get("questionType") or ("MCQ" if options else "Short Answer"),
+        "questionType": q_type,
         "bloomLevel": d.get("bloomLevel") or infer_bloom_level(text, difficulty),
         "used": bool(d.get("used", 0)),
         "source": d.get("source") or "Question Bank",
