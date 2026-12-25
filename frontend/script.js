@@ -176,108 +176,17 @@ paperForm.addEventListener("submit", async function (event) {
             throw new Error("No questions received from server.");
         }
 
-        const paperPayload = {
+        currentQuestions = data.questions.map((q) => ({ ...q }));
+        currentMeta = {
             subject,
             className,
             topics,
             difficulty,
             questionType,
-            totalMarks,
-            questions: data.questions
+            totalMarks
         };
-        const serialized = JSON.stringify(paperPayload);
-        sessionStorage.setItem("generatedPaper", serialized);
-        localStorage.setItem("generatedPaper", serialized);
 
-        window.location.href = "paper.html";
-        return;
-
-        // Display generated questions (fallback if redirect is blocked)
-        data.questions.forEach((question, index) => {
-
-            const questionCard = document.createElement("div");
-            questionCard.className = "question-card";
-
-            // Question heading
-            const questionText = question.question || question.text || "Question unavailable";
-            const heading = document.createElement("h4");
-            heading.textContent = `Question ${index + 1}: ${questionText}`;
-            questionCard.appendChild(heading);
-
-            // Question metadata
-            const meta = document.createElement("p");
-            meta.style.color = "#94a3b8";
-            meta.style.fontSize = "13px";
-            const qType = question.questionType || (question.options ? "MCQ" : "Short Answer");
-            const qDiff = question.difficulty || difficulty;
-            const qMarks = question.marks ?? 1;
-            meta.textContent = `Type: ${qType} | Difficulty: ${qDiff} | Marks: ${qMarks}`;
-            questionCard.appendChild(meta);
-
-            // Parse options if provided
-            let options = question.options;
-            if (typeof options === "string") {
-                try {
-                    options = JSON.parse(options);
-                } catch {
-                    options = null;
-                }
-            }
-
-            const hasArrayOptions = Array.isArray(options) && options.length > 0;
-            const hasObjectOptions =
-                options &&
-                !Array.isArray(options) &&
-                typeof options === "object" &&
-                Object.keys(options).length > 0;
-
-            if (hasArrayOptions || hasObjectOptions) {
-                const optionsTitle = document.createElement("p");
-                optionsTitle.textContent = "Options:";
-                questionCard.appendChild(optionsTitle);
-
-                if (hasArrayOptions) {
-                    options.forEach((option, optionIndex) => {
-                        const optionElement = document.createElement("p");
-                        const letter = String.fromCharCode(65 + optionIndex);
-                        const optionText =
-                            typeof option === "object" && option !== null
-                                ? option.text ?? option.option ?? JSON.stringify(option)
-                                : option;
-                        optionElement.textContent = `${letter}. ${optionText}`;
-                        questionCard.appendChild(optionElement);
-                    });
-                } else {
-                    Object.entries(options).forEach(([key, value]) => {
-                        const optionElement = document.createElement("p");
-                        const optionText =
-                            typeof value === "object" && value !== null
-                                ? value.text ?? JSON.stringify(value)
-                                : value;
-                        optionElement.textContent = `${key}. ${optionText}`;
-                        questionCard.appendChild(optionElement);
-                    });
-                }
-            }
-
-            // Correct answer
-            const answer = document.createElement("p");
-            answer.textContent = `Answer: ${question.answer || "Refer to marking scheme."}`;
-            questionCard.appendChild(answer);
-
-            // Explanation (if available)
-            if (question.explanation) {
-                const explanation = document.createElement("p");
-                explanation.textContent = `Explanation: ${question.explanation}`;
-                questionCard.appendChild(explanation);
-            }
-
-            // Add question card
-            questionsDiv.appendChild(questionCard);
-
-        });
-
-        // Show results
+        renderReviewQuestions();
         result.style.display = "block";
         result.scrollIntoView({ behavior: "smooth" });
 
@@ -291,9 +200,227 @@ paperForm.addEventListener("submit", async function (event) {
 
         // Reset button
         generateBtn.disabled = false;
-        generateBtn.textContent = "Generate Question Paper";
+        generateBtn.textContent = "Generate Questions";
 
         loading.hidden = true;
     }
 
 });
+
+let currentQuestions = [];
+let currentMeta = null;
+
+function parseOptionsValue(rawOptions) {
+    let options = rawOptions;
+    if (typeof options === "string") {
+        try {
+            options = JSON.parse(options);
+        } catch {
+            options = null;
+        }
+    }
+    return options;
+}
+
+function renderReviewQuestions() {
+    questionsDiv.replaceChildren();
+
+    currentQuestions.forEach((question, index) => {
+        const questionCard = document.createElement("div");
+        questionCard.className = "question-card";
+
+        // Top bar: title + marks + Replace / Remove buttons
+        const topbar = document.createElement("div");
+        topbar.className = "card-topbar";
+
+        const heading = document.createElement("h4");
+        const qType = question.questionType || (question.options ? "MCQ" : "Short Answer");
+        const qDiff = question.difficulty || currentMeta?.difficulty || "Medium";
+        heading.textContent = `Question ${index + 1} (${qType} • ${qDiff})`;
+        heading.style.marginBottom = "0";
+        topbar.appendChild(heading);
+
+        const actions = document.createElement("div");
+        actions.className = "card-actions";
+
+        const marksLabel = document.createElement("span");
+        marksLabel.textContent = "Marks:";
+        marksLabel.style.fontSize = "12px";
+        marksLabel.style.color = "#94a3b8";
+        actions.appendChild(marksLabel);
+
+        const marksInput = document.createElement("input");
+        marksInput.type = "number";
+        marksInput.min = "1";
+        marksInput.className = "marks-input";
+        marksInput.value = Number(question.marks) || 1;
+        marksInput.addEventListener("input", () => {
+            currentQuestions[index].marks = Math.max(1, parseInt(marksInput.value, 10) || 1);
+        });
+        actions.appendChild(marksInput);
+
+        const replaceBtn = document.createElement("button");
+        replaceBtn.type = "button";
+        replaceBtn.className = "card-btn";
+        replaceBtn.textContent = "↻ Replace";
+        replaceBtn.addEventListener("click", async () => {
+            try {
+                replaceBtn.disabled = true;
+                replaceBtn.textContent = "Replacing...";
+                const excludeTexts = currentQuestions.map((q) => q.question || q.text || "");
+                const resp = await fetch(`${API_URL}/api/questions/replace-one`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        subject: currentMeta?.subject || "General",
+                        topic: currentMeta?.topics || "Unit 1",
+                        difficulty: question.difficulty || currentMeta?.difficulty || "Medium",
+                        questionType: qType,
+                        marks: Number(question.marks) || 1,
+                        syllabusText: uploadedSyllabusText,
+                        excludeTexts
+                    })
+                });
+                const resData = await resp.json();
+                if (!resp.ok || !resData.success || !resData.question) {
+                    throw new Error(resData.error || "Could not replace question");
+                }
+                currentQuestions[index] = resData.question;
+                renderReviewQuestions();
+            } catch (err) {
+                alert("Error replacing question: " + err.message);
+                replaceBtn.disabled = false;
+                replaceBtn.textContent = "↻ Replace";
+            }
+        });
+        actions.appendChild(replaceBtn);
+
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "card-btn danger";
+        removeBtn.textContent = "✕ Remove";
+        removeBtn.addEventListener("click", () => {
+            currentQuestions.splice(index, 1);
+            renderReviewQuestions();
+        });
+        actions.appendChild(removeBtn);
+
+        topbar.appendChild(actions);
+        questionCard.appendChild(topbar);
+
+        // Editable question text
+        const textArea = document.createElement("textarea");
+        textArea.className = "question-edit-area";
+        textArea.value = question.question || question.text || "";
+        textArea.addEventListener("input", () => {
+            currentQuestions[index].question = textArea.value;
+            currentQuestions[index].text = textArea.value;
+        });
+        questionCard.appendChild(textArea);
+
+        // Editable MCQ options if present
+        const options = parseOptionsValue(question.options);
+        if (Array.isArray(options) && options.length > 0) {
+            options.forEach((option, optionIndex) => {
+                const row = document.createElement("div");
+                row.className = "option-edit-row";
+                const letter = document.createElement("span");
+                letter.textContent = `${String.fromCharCode(65 + optionIndex)}.`;
+                const optInput = document.createElement("input");
+                optInput.type = "text";
+                optInput.value =
+                    typeof option === "object" && option !== null
+                        ? option.text ?? option.option ?? JSON.stringify(option)
+                        : option;
+                optInput.addEventListener("input", () => {
+                    options[optionIndex] = optInput.value;
+                    currentQuestions[index].options = options;
+                });
+                row.appendChild(letter);
+                row.appendChild(optInput);
+                questionCard.appendChild(row);
+            });
+        } else if (options && typeof options === "object" && Object.keys(options).length > 0) {
+            Object.entries(options).forEach(([key, value]) => {
+                const row = document.createElement("div");
+                row.className = "option-edit-row";
+                const letter = document.createElement("span");
+                letter.textContent = `${key}.`;
+                const optInput = document.createElement("input");
+                optInput.type = "text";
+                optInput.value =
+                    typeof value === "object" && value !== null
+                        ? value.text ?? JSON.stringify(value)
+                        : value;
+                optInput.addEventListener("input", () => {
+                    options[key] = optInput.value;
+                    currentQuestions[index].options = options;
+                });
+                row.appendChild(letter);
+                row.appendChild(optInput);
+                questionCard.appendChild(row);
+            });
+        }
+
+        // Editable answer
+        const ansRow = document.createElement("div");
+        ansRow.className = "option-edit-row";
+        const ansLabel = document.createElement("span");
+        ansLabel.textContent = "Ans:";
+        ansLabel.style.minWidth = "34px";
+        const ansInput = document.createElement("input");
+        ansInput.type = "text";
+        ansInput.value = question.answer || "";
+        ansInput.placeholder = "Answer / marking scheme";
+        ansInput.addEventListener("input", () => {
+            currentQuestions[index].answer = ansInput.value;
+        });
+        ansRow.appendChild(ansLabel);
+        ansRow.appendChild(ansInput);
+        questionCard.appendChild(ansRow);
+
+        questionsDiv.appendChild(questionCard);
+    });
+}
+
+const addCustomQuestionBtn = document.getElementById("addCustomQuestionBtn");
+if (addCustomQuestionBtn) {
+    addCustomQuestionBtn.addEventListener("click", () => {
+        currentQuestions.push({
+            question: "Enter your custom question here...",
+            text: "Enter your custom question here...",
+            questionType: "Short Answer",
+            difficulty: currentMeta?.difficulty || "Medium",
+            marks: 2,
+            answer: "Refer to marking scheme."
+        });
+        renderReviewQuestions();
+    });
+}
+
+const createPaperBtn = document.getElementById("createPaperBtn");
+if (createPaperBtn) {
+    createPaperBtn.addEventListener("click", () => {
+        if (!currentQuestions.length) {
+            alert("Please keep or add at least one question before creating the question paper.");
+            return;
+        }
+        const computedTotal = currentQuestions.reduce(
+            (sum, q) => sum + (Number(q.marks) || 1),
+            0
+        );
+        const paperPayload = {
+            subject: currentMeta?.subject || document.getElementById("subject").value.trim() || "General",
+            className: currentMeta?.className || document.getElementById("className").value.trim() || "Course Examination",
+            topics: currentMeta?.topics || document.getElementById("topics").value.trim() || "",
+            difficulty: currentMeta?.difficulty || document.getElementById("difficulty").value || "Medium",
+            questionType: currentMeta?.questionType || "Mixed",
+            totalMarks: currentMeta?.totalMarks || computedTotal,
+            questions: currentQuestions
+        };
+        const serialized = JSON.stringify(paperPayload);
+        sessionStorage.setItem("generatedPaper", serialized);
+        localStorage.setItem("generatedPaper", serialized);
+        window.location.href = "paper.html";
+    });
+}

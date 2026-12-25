@@ -1029,6 +1029,93 @@ def api_download_custom_paper_pdf():
         return jsonify({"success": False, "error": str(e)}), 500
 
 
+@app.route("/api/questions/replace-one", methods=["POST"])
+def api_replace_one_question():
+    data = request.get_json(silent=True) or {}
+    subject = (data.get("subject") or "General").strip()
+    topic = (data.get("topic") or "Unit 1").strip()
+    difficulty = (data.get("difficulty") or "Medium").strip()
+    q_type = (data.get("questionType") or "Short Answer").strip()
+    marks = int(data.get("marks") or 2)
+    syllabus_text = (data.get("syllabusText") or "").strip()
+    exclude_texts = {str(t).strip().lower() for t in (data.get("excludeTexts") or []) if t}
+
+    if is_ai_configured():
+        ai_qs = generate_questions(
+            subject=subject,
+            topic=topic,
+            difficulty=difficulty,
+            count=2,
+            syllabus_text=syllabus_text or None,
+        )
+        if isinstance(ai_qs, list):
+            for q in ai_qs:
+                if isinstance(q, dict) and (q.get("question") or q.get("text")):
+                    qt = (q.get("question") or q.get("text")).strip()
+                    if qt.lower() not in exclude_texts:
+                        opts = q.get("options")
+                        return jsonify({
+                            "success": True,
+                            "question": {
+                                "question": qt,
+                                "text": qt,
+                                "options": opts,
+                                "answer": q.get("answer") or "Refer to marking scheme.",
+                                "explanation": q.get("explanation") or "",
+                                "difficulty": difficulty,
+                                "questionType": q.get("questionType") or ("MCQ" if opts else q_type),
+                                "marks": marks,
+                            },
+                        })
+
+    bank = get_all_questions()
+    topic_terms = [t.strip().lower() for t in topic.split(",") if t.strip()]
+    for q in bank:
+        qt = (q.get("question") or q.get("text") or "").strip()
+        if not qt or qt.lower() in exclude_texts:
+            continue
+        q_subj = (q.get("subject") or "").lower()
+        q_topic = (q.get("topic") or "").lower()
+        q_t = q.get("questionType") or ("MCQ" if q.get("options") else "Short Answer")
+        if (subject.lower() in q_subj or any(t in q_topic or t in qt.lower() for t in topic_terms)) and (
+            q_type.lower() == "mixed" or q_t.lower() == q_type.lower()
+        ):
+            return jsonify({
+                "success": True,
+                "question": {
+                    "question": qt,
+                    "text": qt,
+                    "options": q.get("options"),
+                    "answer": q.get("answer") or "Refer to marking scheme.",
+                    "explanation": q.get("explanation") or "",
+                    "difficulty": q.get("difficulty") or difficulty,
+                    "questionType": q_t,
+                    "marks": q.get("marks") or marks,
+                },
+            })
+
+    # Hybrid fallback with rephrasing if needed so it's distinct from excluded texts
+    import random
+    t_list = [t.strip() for t in topic.split(",") if t.strip()] or ["Core Concepts"]
+    picked_topic = random.choice(t_list)
+    if q_type.lower() == "mixed":
+        q_type = random.choice(["MCQ", "Short Answer", "Long Answer"])
+    hybrid = _build_hybrid_question(
+        subject=subject,
+        unit=picked_topic,
+        difficulty=difficulty if difficulty.lower() != "mixed" else random.choice(["Easy", "Medium", "Hard"]),
+        marks=marks,
+        q_type=q_type,
+        index=random.randint(1, 99),
+        set_label=random.choice(["A", "B", "C"]),
+    )
+    if hybrid["question"].strip().lower() in exclude_texts:
+        hybrid["question"] = _rephrase_text(hybrid["question"])
+        hybrid["text"] = hybrid["question"]
+    hybrid["explanation"] = f"Covers {picked_topic} ({difficulty}, {q_type}) in {subject}."
+    return jsonify({"success": True, "question": hybrid})
+
+
 # Run Flask server
 if __name__ == "__main__":
     app.run(

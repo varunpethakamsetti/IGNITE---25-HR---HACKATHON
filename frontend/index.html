@@ -107,18 +107,31 @@
                 </div>
 
                 <button type="submit" id="generateBtn">
-                    Generate Question Paper
+                    Generate Questions
                 </button>
 
             </form>
 
             <div id="loading" hidden>
-                Generating your question paper...
+                Generating your questions...
             </div>
 
             <div id="result">
-                <h3>Generated Question Paper</h3>
+                <div class="review-header">
+                    <div>
+                        <h3>Review &amp; Customize Questions</h3>
+                        <p class="review-subtitle">Edit, replace, or remove any question before creating your final question paper.</p>
+                    </div>
+                    <button type="button" id="addCustomQuestionBtn" class="clear-btn">
+                        + Add Question
+                    </button>
+                </div>
                 <div id="questions"></div>
+                <div class="review-footer">
+                    <button type="button" id="createPaperBtn" class="create-paper-btn">
+                        Create Question Paper →
+                    </button>
+                </div>
             </div>
         </section>
 

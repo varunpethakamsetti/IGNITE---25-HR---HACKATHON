@@ -392,3 +392,117 @@ footer {
     font-size: 13px;
     color: #e2e8f0;
 }
+
+/* REVIEW & EDIT QUESTIONS */
+
+.review-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.review-subtitle {
+    color: #94a3b8;
+    font-size: 14px;
+    margin-top: 4px;
+}
+
+.card-topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.card-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.card-btn {
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 1px solid #344765;
+    background: #111d34;
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.card-btn:hover {
+    background: #1e293b;
+    border-color: #42a5ff;
+}
+
+.card-btn.danger:hover {
+    border-color: #ef4444;
+    color: #fca5a5;
+}
+
+.card-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.marks-input {
+    width: 70px;
+    padding: 6px 8px;
+    font-size: 13px;
+    text-align: center;
+}
+
+.question-edit-area {
+    width: 100%;
+    min-height: 70px;
+    padding: 10px 12px;
+    font-size: 14px;
+    margin-bottom: 10px;
+    font-family: inherit;
+}
+
+.option-edit-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 0;
+}
+
+.option-edit-row span {
+    font-weight: 700;
+    color: #42a5ff;
+    min-width: 24px;
+}
+
+.option-edit-row input {
+    padding: 8px 10px;
+    font-size: 13px;
+}
+
+.review-footer {
+    margin-top: 22px;
+}
+
+.create-paper-btn {
+    width: 100%;
+    padding: 16px;
+    border: none;
+    border-radius: 8px;
+    background: linear-gradient(90deg, #10b981, #059669);
+    color: #ffffff;
+    font-size: 17px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.create-paper-btn:hover {
+    opacity: 0.92;
+    transform: translateY(-1px);
+}
