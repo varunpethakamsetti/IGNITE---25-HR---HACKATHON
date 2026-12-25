@@ -618,6 +618,123 @@ def _extract_uploaded_text(filename, raw_bytes):
     return raw_bytes.decode("utf-8", errors="ignore")
 
 
+_SYLLABUS_NOISE_RE = re.compile(
+    r"("
+    r"\b(college|university|institute|academy|school of|department of|autonomous|affiliated|accredited|naac|nba|aicte|ugc|iso\s*\d+|approved by|established)\b|"
+    r"\b(visakhapatnam|vijayawada|hyderabad|chennai|bengaluru|bangalore|mumbai|delhi|pune|kolkata|india|andhra pradesh|telangana|tamil nadu|karnataka|maharashtra)\b|"
+    r"\b(road|street|nagar|colony|district|mandal|pin\s*[:\-]?\s*\d{5,6}|p\.?o\.?\s*box)\b|"
+    r"\b(phone|mobile|contact|tel|fax|email|e-mail|website|www\.|https?://)\b|@|"
+    r"\b(academic year|regulation|r20|r22|r23|r19|semester|b\.?\s*tech|m\.?\s*tech|b\.?\s*e\.?|m\.?\s*c\.?\s*a|b\.?\s*sc)\b|"
+    r"\b(course\s*code|subject\s*code|credits|l\s*[-–/]\s*t\s*[-–/]\s*p|hours\s*/\s*week|contact\s*hours|internal\s*marks|external\s*marks|total\s*marks|end\s*exam)\b|"
+    r"\b(prerequisite|pre-requisite|course\s*objective|course\s*outcome|co\s*[-:]?\s*[1-6]|po\s*[-:]?\s*[1-9]|pso\s*[-:]?\s*[1-9]|bloom|mapping)\b|"
+    r"^\s*page\s+\d+(\s+of\s+\d+)?\s*$"
+    r")",
+    re.I,
+)
+
+_SYLLABUS_STOP_RE = re.compile(
+    r"^\s*(text\s*books?|reference\s*books?|references|suggested\s*readings?|web\s*resources?|e-?resources?|course\s*outcomes?|co\s*[-–]?\s*po\s*mapping)\b",
+    re.I,
+)
+
+_UNIT_START_RE = re.compile(
+    r"^\s*(unit|module|chapter|part)\s*[-–:]?\s*([ivxlcdm]+|\d+)\b[:\-–\s]*(.*)$",
+    re.I,
+)
+
+
+def _is_noise_line(line):
+    if not line or len(line) < 4:
+        return True
+    if _SYLLABUS_NOISE_RE.search(line):
+        return True
+    # Skip lines that are mostly numbers, punctuation, or course codes like "20CS3101"
+    if re.fullmatch(r"[\d\s\-–./:%()]+", line):
+        return True
+    if re.fullmatch(r"[A-Z]{2,5}\d{2,5}[A-Z]?", line.strip()):
+        return True
+    return False
+
+
+def _parse_syllabus_text(text):
+    if is_ai_configured() and text.strip():
+        res = generate_json(
+            f"""Extract ONLY the academic subject name and the syllabus units/topics from this syllabus document.
+Strictly IGNORE college/university names, addresses, locations, phone numbers, emails, websites, regulations, credits, marks, course outcomes, and textbook/reference lists.
+Return valid JSON: {{"subject": "...", "units": ["Unit 1: topic1, topic2", ...]}}
+
+Document:
+{text[:5000]}"""
+        )
+        if isinstance(res, dict) and isinstance(res.get("units"), list) and res["units"]:
+            subj = (res.get("subject") or "General").strip()[:80]
+            clean_units = [str(u).strip() for u in res["units"] if str(u).strip()][:12]
+            if clean_units:
+                cleaned_text = f"Subject: {subj}\n" + "\n".join(clean_units)
+                return subj, clean_units, cleaned_text
+
+    raw_lines = [re.sub(r"\s+", " ", ln).strip(" -*\t•|") for ln in text.splitlines()]
+    lines = [ln for ln in raw_lines if ln]
+
+    subject = ""
+    for ln in lines:
+        m = re.match(r"^(?:subject|course|paper)\s*(?:name|title)?\s*[:\-–]\s*(.+)$", ln, re.I)
+        if m:
+            candidate = m.group(1).strip()
+            if candidate and not _is_noise_line(candidate):
+                subject = candidate[:80]
+                break
+
+    filtered_lines = []
+    for ln in lines:
+        if _SYLLABUS_STOP_RE.match(ln):
+            break
+        if _is_noise_line(ln):
+            continue
+        if re.match(r"^(?:subject|course|paper)\s*(?:name|title)?\s*[:\-–]", ln, re.I):
+            continue
+        if re.fullmatch(r"syllabus", ln, re.I):
+            continue
+        filtered_lines.append(ln)
+
+    if not subject:
+        for ln in filtered_lines:
+            if not _UNIT_START_RE.match(ln):
+                subject = ln[:80]
+                break
+    if not subject:
+        subject = "General"
+
+    units = []
+    current_unit = None
+    for ln in filtered_lines:
+        if ln[:80].lower() == subject.lower():
+            continue
+        um = _UNIT_START_RE.match(ln)
+        if um:
+            if current_unit:
+                units.append(current_unit)
+            unit_label = f"{um.group(1).title()} {um.group(2).upper()}"
+            rest = um.group(3).strip(" :-–")
+            current_unit = f"{unit_label}: {rest}" if rest else unit_label
+        elif current_unit is not None:
+            if len(current_unit) < 160:
+                sep = ": " if ":" not in current_unit else ", "
+                current_unit = f"{current_unit}{sep}{ln}"
+        else:
+            units.append(ln[:160])
+
+    if current_unit:
+        units.append(current_unit)
+
+    units = [u.strip(" ,:-–") for u in units if len(u.strip()) >= 4][:10]
+    if not units:
+        units = [subject]
+
+    cleaned_text = f"Subject: {subject}\n" + "\n".join(units)
+    return subject, units, cleaned_text
+
+
 # File Upload (Syllabus or Question Bank)
 @app.route("/api/upload", methods=["POST"])
 def api_upload():
@@ -685,19 +802,16 @@ def api_upload():
         })
 
     # Syllabus mode
-    lines = [ln.strip(" -*\t") for ln in text.splitlines() if ln.strip()]
-    if not lines:
+    if not text or not text.strip():
         return jsonify({"error": "Could not extract readable text from the uploaded syllabus file."}), 400
 
-    first_line = re.sub(r"^(subject|course|title)\s*[:\-]\s*", "", lines[0], flags=re.I).strip()
-    subject = first_line[:80] if first_line else "General"
-    units = lines[1:12] if len(lines) > 1 else lines[:1]
-    analysis = _analyze_syllabus_data(subject, text, units)
+    subject, units, cleaned_text = _parse_syllabus_text(text)
+    analysis = _analyze_syllabus_data(subject, cleaned_text, units)
     return jsonify({
         "fileName": filename,
         "subject": subject,
         "units": units,
-        "rawText": text[:4000],
+        "rawText": cleaned_text,
         "analysis": analysis,
     })
 
